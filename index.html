@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>File to Markdown — FILE2MD</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg: #0d0d0d;
+  --bg2: #141414;
+  --bg3: #1a1a1a;
+  --bg4: #222222;
+  --border: #2a2a2a;
+  --text: #e0e0e0;
+  --text2: #888888;
+  --blue: #005AFF;
+  --blue2: #0047cc;
+  --green: #00c853;
+  --red: #ff4444;
+  --orange: #ff8800;
+  --font: 'Courier New', Consolas, monospace;
+}
+body { background: var(--bg); color: var(--text); font-family: var(--font); min-height: 100vh; display: flex; flex-direction: column; }
+header { background: var(--bg2); border-bottom: 2px solid var(--blue); padding: 10px 20px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.logo { font-size: 1.05rem; font-weight: bold; color: var(--blue); letter-spacing: 3px; text-transform: uppercase; white-space: nowrap; flex-shrink: 0; }
+.logo span { color: #fff; }
+.api-section { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 260px; }
+.api-label { font-size: 0.65rem; color: var(--text2); white-space: nowrap; letter-spacing: 1px; text-transform: uppercase; }
+.api-input-wrap { position: relative; flex: 1; display: flex; align-items: center; }
+#apiKey { width: 100%; background: var(--bg3); border: 1px solid var(--border); color: var(--text); font-family: var(--font); font-size: 0.72rem; padding: 6px 32px 6px 10px; border-radius: 3px; outline: none; transition: border 0.2s; letter-spacing: 1px; }
+#apiKey:focus { border-color: var(--blue); }
+#apiKey::placeholder { color: var(--text2); letter-spacing: 0; }
+#toggleKey { position: absolute; right: 6px; background: none; border: none; color: var(--text2); cursor: pointer; font-size: 0.8rem; padding: 2px 4px; line-height: 1; }
+#toggleKey:hover { color: var(--blue); }
+main { flex: 1; display: flex; flex-direction: column; padding: 14px; gap: 12px; }
+.drop-zone { border: 2px dashed var(--border); border-radius: 4px; padding: 28px 20px; text-align: center; cursor: pointer; transition: all 0.2s; background: var(--bg2); position: relative; user-select: none; }
+.drop-zone:hover, .drop-zone.drag-over { border-color: var(--blue); background: rgba(0,90,255,0.04); }
+.drop-zone input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; z-index: 1; }
+.drop-icon { font-size: 2.2rem; margin-bottom: 6px; display: block; }
+.drop-title { font-size: 0.9rem; color: var(--blue); letter-spacing: 2px; text-transform: uppercase; margin-bottom: 4px; }
+.drop-sub { font-size: 0.65rem; color: var(--text2); letter-spacing: 1px; margin-bottom: 8px; }
+.type-pills { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px; margin-top: 6px; }
+.type-pills span { display: inline-block; background: var(--bg4); border: 1px solid var(--border); border-radius: 2px; padding: 1px 6px; font-size: 0.6rem; letter-spacing: 1px; color: var(--text2); }
+.status-bar { background: var(--bg2); border: 1px solid var(--border); border-radius: 3px; padding: 7px 12px; font-size: 0.72rem; display: flex; align-items: center; gap: 8px; min-height: 32px; transition: all 0.2s; }
+.status-bar.processing { color: var(--blue); border-color: rgba(0,90,255,0.4); }
+.status-bar.error { color: var(--red); border-color: rgba(255,68,68,0.4); }
+.status-bar.success { color: var(--green); border-color: rgba(0,200,83,0.4); }
+.spinner { width: 11px; height: 11px; border: 2px solid var(--border); border-top-color: var(--blue); border-radius: 50%; animation: spin 0.7s linear infinite; flex-shrink: 0; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.output-section { flex: 1; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 4px; overflow: hidden; min-height: 340px; }
+.tab-bar { display: flex; align-items: stretch; background: var(--bg2); border-bottom: 1px solid var(--border); }
+.tab-btn { padding: 7px 16px; background: none; border: none; border-bottom: 2px solid transparent; color: var(--text2); font-family: var(--font); font-size: 0.7rem; cursor: pointer; letter-spacing: 1px; text-transform: uppercase; transition: all 0.15s; margin-bottom: -1px; }
+.tab-btn.active { color: var(--blue); border-bottom-color: var(--blue); }
+.tab-btn:hover:not(.active) { color: var(--text); }
+.action-bar { display: flex; align-items: center; gap: 8px; padding: 5px 10px; background: var(--bg2); border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.file-info { font-size: 0.6rem; color: var(--text2); flex: 1; letter-spacing: 0.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.copy-ok { font-size: 0.65rem; color: var(--green); display: none; }
+.copy-ok.show { display: inline; }
+.btn { background: var(--bg3); border: 1px solid var(--border); color: var(--text); font-family: var(--font); font-size: 0.65rem; padding: 4px 10px; border-radius: 3px; cursor: pointer; letter-spacing: 1px; text-transform: uppercase; transition: all 0.15s; white-space: nowrap; }
+.btn:hover { border-color: var(--blue); color: var(--blue); }
+.btn.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+.btn.primary:hover { background: var(--blue2); border-color: var(--blue2); }
+.tab-panel { display: none; flex: 1; overflow: hidden; flex-direction: column; }
+.tab-panel.active { display: flex; }
+#rawMd { flex: 1; background: var(--bg3); color: var(--text); font-family: var(--font); font-size: 0.78rem; border: none; outline: none; padding: 14px 16px; resize: none; line-height: 1.55; tab-size: 2; }
+.preview-wrap { flex: 1; background: var(--bg3); padding: 18px 22px; overflow-y: auto; }
+.preview-wrap h1 { font-size: 1.3rem; color: var(--blue); margin: 0 0 10px; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+.preview-wrap h2 { font-size: 1.1rem; color: var(--blue); margin: 14px 0 7px; }
+.preview-wrap h3 { font-size: 0.95rem; color: #88aaff; margin: 10px 0 5px; }
+.preview-wrap h4, .preview-wrap h5, .preview-wrap h6 { font-size: 0.85rem; color: #aabbff; margin: 8px 0 4px; }
+.preview-wrap p { margin-bottom: 9px; line-height: 1.65; }
+.preview-wrap pre { background: var(--bg4); padding: 12px 14px; border-radius: 3px; overflow-x: auto; margin-bottom: 10px; border-left: 3px solid var(--blue); font-size: 0.75rem; }
+.preview-wrap code { font-family: var(--font); font-size: 0.78rem; background: var(--bg4); padding: 1px 4px; border-radius: 2px; }
+.preview-wrap pre code { background: none; padding: 0; }
+.preview-wrap table { border-collapse: collapse; width: 100%; margin-bottom: 12px; font-size: 0.8rem; }
+.preview-wrap th { background: var(--bg4); border: 1px solid var(--border); padding: 5px 9px; color: var(--blue); text-align: left; }
+.preview-wrap td { border: 1px solid var(--border); padding: 5px 9px; }
+.preview-wrap tr:nth-child(even) td { background: rgba(255,255,255,0.02); }
+.preview-wrap ul, .preview-wrap ol { padding-left: 18px; margin-bottom: 10px; }
+.preview-wrap li { margin-bottom: 3px; line-height: 1.5; }
+.preview-wrap blockquote { border-left: 3px solid var(--blue); padding-left: 12px; color: var(--text2); margin: 8px 0; font-style: italic; }
+.preview-wrap hr { border: none; border-top: 1px solid var(--border); margin: 14px 0; }
+.preview-wrap a { color: var(--blue); }
+.preview-wrap img { max-width: 100%; border-radius: 3px; }
+.unsupported-box { flex: 1; background: var(--bg3); display: flex; align-items: center; justify-content: center; }
+.unsupported-inner { text-align: center; padding: 30px; }
+.unsupported-icon { font-size: 2.5rem; margin-bottom: 10px; }
+.unsupported-title { color: var(--orange); font-size: 0.9rem; letter-spacing: 2px; text-transform: uppercase; margin-bottom: 8px; }
+.unsupported-msg { color: var(--text2); font-size: 0.75rem; line-height: 1.6; margin-bottom: 14px; }
+.cli-snippet { display: inline-block; background: var(--bg4); border: 1px solid var(--border); border-radius: 3px; padding: 7px 14px; font-size: 0.78rem; color: var(--text); letter-spacing: 0.5px; }
+footer { text-align: center; padding: 8px; font-size: 0.6rem; color: var(--text2); border-top: 1px solid var(--border); letter-spacing: 1px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">FILE<span>&#x2192;</span>MD</div>
+  <div class="api-section">
+    <span class="api-label">Claude API Key:</span>
+    <div class="api-input-wrap">
+      <input type="password" id="apiKey" placeholder="sk-ant-api03-..." autocomplete="off" spellcheck="false">
+      <button id="toggleKey" title="Show/hide API key">&#128065;</button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div class="drop-zone" id="dropZone">
+    <input type="file" id="fileInput" accept=".pdf,.csv,.xlsx,.docx,.pptx,.txt,.json,.xml,.png,.jpg,.jpeg,.tiff,.tif,.bmp,.webp">
+    <span class="drop-icon">&#128193;</span>
+    <div class="drop-title">Drop File Here or Click to Browse</div>
+    <div class="drop-sub">Instantly converts to Markdown</div>
+    <div class="type-pills">
+      <span>PDF</span><span>CSV</span><span>XLSX</span><span>DOCX</span><span>PPTX</span>
+      <span>TXT</span><span>JSON</span><span>XML</span><span>PNG</span><span>JPG</span>
+      <span>JPEG</span><span>TIFF</span><span>BMP</span><span>WEBP</span>
+    </div>
+  </div>
+
+  <div class="status-bar" id="statusBar">
+    <span id="statusText">Ready &#x2014; drop a file or click to upload.</span>
+  </div>
+
+  <div class="output-section" id="outputSection" style="display:none">
+    <div class="tab-bar">
+      <button class="tab-btn active" data-tab="raw">Raw Markdown</button>
+      <button class="tab-btn" data-tab="preview">Rendered Preview</button>
+    </div>
+    <div class="action-bar">
+      <span class="file-info" id="fileInfo"></span>
+      <span class="copy-ok" id="copyOk">&#x2713; Copied!</span>
+      <button class="btn" id="copyBtn">Copy MD</button>
+      <button class="btn primary" id="downloadBtn">Download .md</button>
+    </div>
+    <div class="tab-panel active" id="tab-raw">
+      <textarea id="rawMd" spellcheck="false" placeholder="Markdown output will appear here..."></textarea>
+    </div>
+    <div class="tab-panel" id="tab-preview">
+      <div class="preview-wrap" id="previewContent"></div>
+    </div>
+  </div>
+</main>
+
+<footer>FILE&#x2192;MD &mdash; Nokia Blue Industrial Edition &mdash; PDF.js &bull; SheetJS &bull; Claude Vision API</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" crossorigin="anonymous"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" crossorigin="anonymous"></script>
+<script>
+'use strict';
+
+// ── PDF.js worker ────────────────────────────────────────────────────────────
+if (typeof pdfjsLib !== 'undefined') {
+  pdfjsLib.GlobalWorkerOptions.workerSrc =
+    'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+}
+
+// ── Constants ────────────────────────────────────────────────────────────────
+const IMAGE_EXTS  = new Set(['png','jpg','jpeg','tiff','tif','bmp','webp']);
+const UNSUP_EXTS  = new Set(['docx','pptx']);
+const MIME_MAP    = { png:'image/png', jpg:'image/jpeg', jpeg:'image/jpeg', webp:'image/webp', bmp:'image/bmp', tiff:'image/tiff', tif:'image/tiff' };
+
+// ── API key ──────────────────────────────────────────────────────────────────
+const apiKeyEl = document.getElementById('apiKey');
+const saved = localStorage.getItem('f2md_api_key');
+if (saved) apiKeyEl.value = saved;
+const saveKey = () => localStorage.setItem('f2md_api_key', apiKeyEl.value.trim());
+apiKeyEl.addEventListener('blur', saveKey);
+apiKeyEl.addEventListener('keydown', e => { if (e.key === 'Enter') { saveKey(); apiKeyEl.blur(); } });
+
+document.getElementById('toggleKey').addEventListener('click', () => {
+  const isPass = apiKeyEl.type === 'password';
+  apiKeyEl.type = isPass ? 'text' : 'password';
+  document.getElementById('toggleKey').textContent = isPass ? '🙈' : '👁';
+});
+
+// ── Drop zone ────────────────────────────────────────────────────────────────
+const dropZone = document.getElementById('dropZone');
+const fileInput = document.getElementById('fileInput');
+
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+dropZone.addEventListener('drop', e => {
+  e.preventDefault();
+  dropZone.classList.remove('drag-over');
+  if (e.dataTransfer.files[0]) processFile(e.dataTransfer.files[0]);
+});
+fileInput.addEventListener('change', () => { if (fileInput.files[0]) processFile(fileInput.files[0]); });
+
+// ── Status ───────────────────────────────────────────────────────────────────
+function setStatus(msg, type) {
+  const bar = document.getElementById('statusBar');
+  const txt = document.getElementById('statusText');
+  bar.className = 'status-bar' + (type ? ' ' + type : '');
+  if (type === 'processing') {
+    bar.innerHTML = '<div class="spinner"></div><span>' + escHtml(msg) + '</span>';
+  } else {
+    bar.innerHTML = '<span>' + escHtml(msg) + '</span>';
+  }
+}
+
+function escHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+// ── Utilities ────────────────────────────────────────────────────────────────
+function fmtBytes(b) {
+  if (b < 1024) return b + ' B';
+  if (b < 1048576) return (b/1024).toFixed(1) + ' KB';
+  return (b/1048576).toFixed(1) + ' MB';
+}
+
+function readAsText(file) {
+  return new Promise((res, rej) => {
+    const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsText(file,'UTF-8');
+  });
+}
+
+function readAsArrayBuffer(file) {
+  return new Promise((res, rej) => {
+    const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsArrayBuffer(file);
+  });
+}
+
+function fileToBase64(file) {
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(r.result.split(',')[1]);
+    r.onerror = rej;
+    r.readAsDataURL(file);
+  });
+}
+
+// ── Main dispatcher ──────────────────────────────────────────────────────────
+async function processFile(file) {
+  const name = file.name;
+  const ext  = name.split('.').pop().toLowerCase();
+
+  setStatus('Processing: ' + name + ' (' + fmtBytes(file.size) + ')', 'processing');
+  document.getElementById('outputSection').style.display = 'none';
+
+  try {
+    let md;
+    if      (UNSUP_EXTS.has(ext))   { showUnsupported(name, ext); setStatus('Format requires markitdown CLI.', ''); return; }
+    else if (IMAGE_EXTS.has(ext))   md = await processImage(file, name, ext);
+    else if (ext === 'pdf')          md = await processPDF(file, name);
+    else if (ext === 'xlsx')         md = await processXLSX(file, name);
+    else if (ext === 'csv')          md = await processCSV(file, name);
+    else if (ext === 'txt')          md = await processTXT(file, name);
+    else if (ext === 'json')         md = await processJSON(file, name);
+    else if (ext === 'xml')          md = await processXML(file, name);
+    else { setStatus('Unsupported type: .' + ext, 'error'); return; }
+
+    showOutput(md, name, file.size);
+    setStatus('✓ Done: ' + name, 'success');
+  } catch (err) {
+    setStatus('Error: ' + err.message, 'error');
+    console.error(err);
+  }
+}
+
+// ── Image via Claude API ──────────────────────────────────────────────────────
+async function processImage(file, name, ext) {
+  const key = apiKeyEl.value.trim();
+  if (!key) throw new Error('Anthropic API key is required for image processing. Enter it above.');
+
+  setStatus('Encoding image to base64…', 'processing');
+  const b64 = await fileToBase64(file);
+  const mediaType = MIME_MAP[ext] || 'image/png';
+
+  setStatus('Sending to Claude API (claude-haiku-4-5)…', 'processing');
+  const resp = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: {
+      'x-api-key': key,
+      'anthropic-version': '2023-06-01',
+      'content-type': 'application/json',
+      'anthropic-dangerous-direct-browser-calls': 'true'
+    },
+    body: JSON.stringify({
+      model: 'claude-haiku-4-5-20251001',
+      max_tokens: 4096,
+      messages: [{
+        role: 'user',
+        content: [
+          { type: 'image', source: { type: 'base64', media_type: mediaType, data: b64 } },
+          { type: 'text', text: 'Extract ALL text from this image and format it as Markdown. Preserve every detail exactly: tables (use Markdown table format), headings, bullet points, serial numbers, MAC addresses, IP addresses, codes, labels, and any other textual content. Do not omit or paraphrase anything. Output only the Markdown with no commentary or wrapping.' }
+        ]
+      }]
+    })
+  });
+
+  if (!resp.ok) {
+    const e = await resp.json().catch(() => ({}));
+    throw new Error('Claude API ' + resp.status + ': ' + (e.error?.message || resp.statusText));
+  }
+  const data = await resp.json();
+  const text = data.content?.[0]?.text || '';
+  return '# ' + name + '
+
+' + text;
+}
+
+// ── PDF via PDF.js ────────────────────────────────────────────────────────────
+async function processPDF(file, name) {
+  if (typeof pdfjsLib === 'undefined') throw new Error('PDF.js failed to load. Check network and try again.');
+  setStatus('Loading PDF…', 'processing');
+  const ab  = await readAsArrayBuffer(file);
+  const pdf = await pdfjsLib.getDocument({ data: ab }).promise;
+  const n   = pdf.numPages;
+  let md = '# ' + name + '
+
+_PDF — ' + n + ' page(s)_
+
+---
+
+';
+
+  for (let i = 1; i <= n; i++) {
+    setStatus('Extracting text — page ' + i + ' of ' + n, 'processing');
+    const page    = await pdf.getPage(i);
+    const content = await page.getTextContent();
+    let text = '', lastY = null;
+    for (const item of content.items) {
+      if (lastY !== null && Math.abs(item.transform[5] - lastY) > 5) text += '
+';
+      text += item.str + (item.hasEOL ? '
+' : ' ');
+      lastY = item.transform[5];
+    }
+    md += '## Page ' + i + '
+
+' + text.trim() + '
+
+---
+
+';
+  }
+  return md;
+}
+
+// ── XLSX via SheetJS ──────────────────────────────────────────────────────────
+async function processXLSX(file, name) {
+  if (typeof XLSX === 'undefined') throw new Error('SheetJS failed to load. Check network and try again.');
+  const ab = await readAsArrayBuffer(file);
+  const wb = XLSX.read(ab, { type: 'array' });
+  let md = '# ' + name + '
+
+';
+
+  for (const sheetName of wb.SheetNames) {
+    const ws   = wb.Sheets[sheetName];
+    const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+    md += '## Sheet: ' + sheetName + '
+
+';
+    if (!rows.length) { md += '_Empty sheet_
+
+'; continue; }
+    const hdrs = rows[0].map(String);
+    if (!hdrs.length) { md += '_Empty sheet_
+
+'; continue; }
+    md += '| ' + hdrs.join(' | ') + ' |
+';
+    md += '| ' + hdrs.map(() => '---').join(' | ') + ' |
+';
+    for (let r = 1; r < rows.length; r++) {
+      const cells = hdrs.map((_, ci) => String(rows[r][ci] ?? '').replace(/|/g, '\|'));
+      md += '| ' + cells.join(' | ') + ' |
+';
+    }
+    md += '
+';
+  }
+  return md;
+}
+
+// ── CSV ───────────────────────────────────────────────────────────────────────
+async function processCSV(file, name) {
+  const raw   = await readAsText(file);
+  const lines = raw.split(/
+?
+/).filter(l => l.trim());
+  if (!lines.length) return '# ' + name + '
+
+_Empty file_';
+
+  function parseRow(line) {
+    const cells = []; let cur = '', inQ = false;
+    for (let i = 0; i < line.length; i++) {
+      const c = line[i];
+      if (c === '"') { if (inQ && line[i+1] === '"') { cur += '"'; i++; } else inQ = !inQ; }
+      else if (c === ',' && !inQ) { cells.push(cur); cur = ''; }
+      else cur += c;
+    }
+    cells.push(cur);
+    return cells;
+  }
+
+  const hdrs = parseRow(lines[0]);
+  let md = '# ' + name + '
+
+';
+  md += '| ' + hdrs.join(' | ') + ' |
+';
+  md += '| ' + hdrs.map(() => '---').join(' | ') + ' |
+';
+  for (let i = 1; i < lines.length; i++) {
+    const cells = parseRow(lines[i]);
+    const padded = hdrs.map((_, ci) => (cells[ci] || '').replace(/|/g, '\|'));
+    md += '| ' + padded.join(' | ') + ' |
+';
+  }
+  return md;
+}
+
+// ── TXT ───────────────────────────────────────────────────────────────────────
+async function processTXT(file, name) {
+  const text = await readAsText(file);
+  return '# ' + name + '
+
+```
+' + text + '
+```';
+}
+
+// ── JSON ──────────────────────────────────────────────────────────────────────
+async function processJSON(file, name) {
+  const raw = await readAsText(file);
+  let pretty = raw;
+  try { pretty = JSON.stringify(JSON.parse(raw), null, 2); } catch(_) {}
+  return '# ' + name + '
+
+```json
+' + pretty + '
+```';
+}
+
+// ── XML ───────────────────────────────────────────────────────────────────────
+async function processXML(file, name) {
+  const raw = await readAsText(file);
+  return '# ' + name + '
+
+```xml
+' + raw + '
+```';
+}
+
+// ── Unsupported (DOCX / PPTX) ────────────────────────────────────────────────
+function showUnsupported(name, ext) {
+  const section  = document.getElementById('outputSection');
+  const tabRaw   = document.getElementById('tab-raw');
+  const tabPreview = document.getElementById('tab-preview');
+
+  tabRaw.innerHTML = '<div class="unsupported-box"><div class="unsupported-inner">' +
+    '<div class="unsupported-icon">&#x26A0;</div>' +
+    '<div class="unsupported-title">.' + ext.toUpperCase() + ' not supported in-browser</div>' +
+    '<div class="unsupported-msg">Binary Office formats require the <strong>markitdown</strong> CLI tool:</div>' +
+    '<div class="cli-snippet">pip install markitdown &amp;&amp; markitdown ' + escHtml(name) + '</div>' +
+    '</div></div>';
+  tabPreview.innerHTML = tabRaw.innerHTML;
+
+  document.getElementById('fileInfo').textContent = name + ' — use markitdown CLI';
+  section.style.display = 'flex';
+  switchTab('raw');
+}
+
+// ── Output ────────────────────────────────────────────────────────────────────
+function showOutput(md, name, size) {
+  const section = document.getElementById('outputSection');
+
+  // Restore textarea if it was replaced
+  const tabRaw = document.getElementById('tab-raw');
+  if (!tabRaw.querySelector('#rawMd')) {
+    tabRaw.innerHTML = '<textarea id="rawMd" spellcheck="false" placeholder="Markdown output…"></textarea>';
+  }
+
+  document.getElementById('rawMd').value = md;
+  document.getElementById('fileInfo').textContent =
+    name + ' — ' + fmtBytes(size) + ' — ' + md.split('
+').length + ' lines';
+
+  renderPreview(md);
+  section.style.display = 'flex';
+  switchTab('raw');
+}
+
+// ── Markdown renderer ─────────────────────────────────────────────────────────
+function renderPreview(md) {
+  const wrap = document.getElementById('previewContent');
+  if (!wrap) return;
+
+  // Escape HTML entities in the raw markdown before processing
+  let s = md
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+
+  // Fenced code blocks
+  s = s.replace(/```([a-z]*)
+([sS]*?)```/g,
+    (_, lang, code) => '<pre><code' + (lang ? ' class="lang-' + lang + '"' : '') + '>' + code.trimEnd() + '</code></pre>');
+
+  // Inline code
+  s = s.replace(/`([^`
+]+)`/g, '<code>$1</code>');
+
+  // Horizontal rule
+  s = s.replace(/^---$/gm, '<hr>');
+
+  // ATX headings (h1-h6)
+  s = s.replace(/^(#{1,6})s+(.+)$/gm, (_, h, t) => '<h' + h.length + '>' + t + '</h' + h.length + '>');
+
+  // Bold & italic
+  s = s.replace(/***(.+?)***/g, '<strong><em>$1</em></strong>');
+  s = s.replace(/**(.+?)**/g, '<strong>$1</strong>');
+  s = s.replace(/*(.+?)*/g, '<em>$1</em>');
+  s = s.replace(/___(.+?)___/g, '<strong><em>$1</em></strong>');
+  s = s.replace(/__(.+?)__/g, '<strong>$1</strong>');
+  s = s.replace(/_([^_
+]+)_/g, '<em>$1</em>');
+
+  // Blockquote
+  s = s.replace(/^&gt;s*(.+)$/gm, '<blockquote>$1</blockquote>');
+
+  // Tables
+  s = s.replace(/^(|.+|)
+(|[-|:s]+|)
+((|.+|
+?)+)/gm, (_, hdr, _sep, body) => {
+    const ths = hdr.split('|').slice(1,-1).map(h => '<th>' + h.trim() + '</th>').join('');
+    const trs = body.trim().split('
+').map(row => {
+      const tds = row.split('|').slice(1,-1).map(d => '<td>' + d.trim() + '</td>').join('');
+      return '<tr>' + tds + '</tr>';
+    }).join('');
+    return '<table><thead><tr>' + ths + '</tr></thead><tbody>' + trs + '</tbody></table>';
+  });
+
+  // Unordered list items
+  s = s.replace(/^[-*+]s+(.+)$/gm, '<li>$1</li>');
+  s = s.replace(/(<li>.*</li>
+?)+/g, m => '<ul>' + m + '</ul>');
+
+  // Ordered list items
+  s = s.replace(/^d+.s+(.+)$/gm, '<li>$1</li>');
+  s = s.replace(/(<li>.*</li>
+?)+/g, m => '<ol>' + m + '</ol>');
+
+  // Links
+  s = s.replace(/[([^]]+)](([^)]+))/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+
+  // Paragraph wrapping (lines not already inside HTML tags)
+  s = s.replace(/^([^<
+].+)$/gm, '<p>$1</p>');
+
+  wrap.innerHTML = s;
+}
+
+// ── Tabs ──────────────────────────────────────────────────────────────────────
+function switchTab(name) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + name));
+  if (name === 'preview') {
+    const ta = document.getElementById('rawMd');
+    if (ta) renderPreview(ta.value);
+  }
+}
+
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+});
+
+// ── Copy ──────────────────────────────────────────────────────────────────────
+document.getElementById('copyBtn').addEventListener('click', () => {
+  const ta = document.getElementById('rawMd');
+  if (!ta || !ta.value) return;
+  navigator.clipboard.writeText(ta.value).then(() => {
+    const el = document.getElementById('copyOk');
+    el.classList.add('show');
+    setTimeout(() => el.classList.remove('show'), 2200);
+  }).catch(() => {
+    // Fallback
+    ta.select();
+    document.execCommand('copy');
+  });
+});
+
+// ── Download ──────────────────────────────────────────────────────────────────
+document.getElementById('downloadBtn').addEventListener('click', () => {
+  const ta = document.getElementById('rawMd');
+  if (!ta || !ta.value) return;
+  const baseName = (document.getElementById('fileInfo').textContent.split(' —')[0] || 'output').trim();
+  const blob = new Blob([ta.value], { type: 'text/markdown;charset=utf-8' });
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
+  a.href = url; a.download = baseName + '.md'; a.click();
+  URL.revokeObjectURL(url);
+});
+</script>
+</body>
+</html>
